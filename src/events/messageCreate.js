@@ -11,6 +11,7 @@ import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { buildVoteRow } from '../utils/suggestionVotes.js';
 import { handleOffer } from './interactionCreate.js';
+import { handleModerationCommand } from '../utils/moderationCommands.js';
 
 // ==========================================
 // إعدادات نظام الاقتراحات
@@ -52,6 +53,9 @@ export default {
         await handleOffer(message);
         return;
       }
+
+      // 0.7 أوامر الإدارة (تف / مسح / رول / سكت / سحب) للإدارة فقط
+      if (await handleModerationCommand(message)) return;
 
       // 1. معالج الردود التلقائية (يعمل فوراً)
       handleAutoResponse(message);
