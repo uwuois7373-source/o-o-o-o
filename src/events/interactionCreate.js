@@ -67,7 +67,7 @@ async function handleSuggestionVote(interaction) {
 // ==========================================
 // إعدادات نظام العروض (Offers System)
 // ==========================================
-const OFFERS_ROLE_ID = '1526407997763354686';
+const OFFERS_ROLE_ID = '1436475409267949678';
 const ORDER_CHANNEL_URL = 'https://discord.com/channels/1343103634761715755/1398080880236302407';
 
 // لون عشوائي لكل عرض
@@ -77,7 +77,7 @@ const TICKET_BUTTON_EMOJI = '<:Gemini_Generated_Image_csza3lcsz:1495076546539684
 const OFFER_INFO_EMOJI = '<:Gemini_Generated_Image_vzqcwfvzq:1495078839322280137>';
 const OFFER_DELETE_EMOJI = '<:Gemini_Generated_Image_csza3lcsz:1495076791302357123>';
 
-// الخط الفاصل اللي يظهر في آخر الإمبد (فوق الأزرار)
+// الخط الفاصل اللي يقطع بين الرول والكتابة داخل الإمبد
 const OFFER_DIVIDER_LINE = '────────────────────────';
 
 const DIVIDER_LINE_GIF =
@@ -117,10 +117,10 @@ export async function handleOffer(message) {
     const safeText = rawText ? rawText.slice(0, 3400) : '—';
     const files = [];
 
-    // الإمبد بدون أي منشن، ولون عشوائي، وخط فاصل في الآخر
+    // منشن الرول داخل الإمبد فقط، ثم خط، ثم الكتابة (ولون عشوائي)
     const embed = new EmbedBuilder()
       .setColor(randomColor())
-      .setDescription(`${safeText}\n\n${OFFER_DIVIDER_LINE}`)
+      .setDescription(`<@&${OFFERS_ROLE_ID}>\n${OFFER_DIVIDER_LINE}\n${safeText}`)
       .setTimestamp();
 
     const image = message.attachments.find(a => a.contentType?.startsWith('image/'));
@@ -152,16 +152,11 @@ export async function handleOffer(message) {
         .setStyle(ButtonStyle.Danger),
     );
 
-    // المنشن الوحيد هو فوق الإمبد (خارجه) عشان التنبيه
+    // بدون أي منشن خارج الإمبد
     const offerMsg = await message.channel.send({
-      content: `@everyone <@&${OFFERS_ROLE_ID}>`,
       embeds: [embed],
       components: [linkRow, actionRow],
       files,
-      allowedMentions: {
-        parse: ['everyone'],
-        roles: [OFFERS_ROLE_ID],
-      },
     });
 
     const dividerMsg = await message.channel.send({
