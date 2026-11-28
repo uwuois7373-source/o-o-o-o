@@ -94,7 +94,7 @@ export async function handleOffer(message) {
 
     const embed = new EmbedBuilder()
       .setColor(randomColor)
-      .setDescription(`<@&${OFFER_ROLE_ID}>\n\n${offerText}`);
+      .setDescription(`<@&${OFFER_ROLE_ID}>\n___\n${offerText}\n___`);
 
     const orderUrl =
       process.env.OFFER_ORDER_URL || `https://discord.com/channels/${message.guild.id}`;
