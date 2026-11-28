@@ -28,6 +28,41 @@ import { resolveSlashAccessKey } from '../utils/messageAdapter.js';
 import { isCollectorManagedComponent } from '../utils/collectorComponents.js';
 import { ResponseCoordinator } from '../utils/responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from '../utils/permissionGuard.js';
+import { buildVoteRow, toggleVote } from '../utils/suggestionVotes.js';
+
+// ==========================================
+// نظام الاقتراحات: أزرار التصويت
+// ==========================================
+const SUG_MOD = '<:moderator:1519524179396005908>';
+
+const SUG_MESSAGES = {
+  up: {
+    added: `${SUG_MOD} **تم تسجيل تصويتك بالموافقة على الاقتراح**`,
+    removed: `${SUG_MOD} **تم إلغاء تصويتك بالموافقة على الاقتراح**`,
+  },
+  down: {
+    added: `${SUG_MOD} **تم تسجيل تصويتك برفض الاقتراح**`,
+    removed: `${SUG_MOD} **تم إلغاء تصويتك برفض الاقتراح**`,
+  },
+};
+
+async function handleSuggestionVote(interaction) {
+  try {
+    const type = interaction.customId === 'sug_up' ? 'up' : 'down';
+    const result = toggleVote(interaction.message.id, interaction.user.id, type);
+
+    // تحديث العدادات على الأزرار
+    await interaction.update({ components: [buildVoteRow(result.up, result.down)] });
+
+    // رسالة لا يراها إلا الشخص الذي صوّت
+    await interaction.followUp({
+      content: SUG_MESSAGES[type][result.action],
+      flags: MessageFlags.Ephemeral,
+    });
+  } catch (error) {
+    logger.error('Error handling suggestion vote:', error);
+  }
+}
 
 // ==========================================
 // إعدادات نظام العروض (Offers System)
@@ -35,10 +70,15 @@ import { enforceDefaultCommandPermissions } from '../utils/permissionGuard.js';
 const OFFERS_ROLE_ID = '1526407997763354686';
 const ORDER_CHANNEL_URL = 'https://discord.com/channels/1343103634761715755/1398080880236302407';
 
-const OFFER_COLOR = 0xff0000;
+// لون عشوائي لكل عرض
+const randomColor = () => Math.floor(Math.random() * 0xffffff);
+
 const TICKET_BUTTON_EMOJI = '<:Gemini_Generated_Image_csza3lcsz:1495076546539684121>';
 const OFFER_INFO_EMOJI = '<:Gemini_Generated_Image_vzqcwfvzq:1495078839322280137>';
 const OFFER_DELETE_EMOJI = '<:Gemini_Generated_Image_csza3lcsz:1495076791302357123>';
+
+// الخط الفاصل اللي يظهر في آخر الإمبد (فوق الأزرار)
+const OFFER_DIVIDER_LINE = '────────────────────────';
 
 const DIVIDER_LINE_GIF =
   'https://cdn.discordapp.com/attachments/1391737614926614588/1555914383253708850/standard-1.gif?backend=b2&ex=6b0972b0&is=6b082130&hm=ae902d4ad6dc2d371f1028efb789e64efff59565abf7d5bdd66e6af45fda9d9e&';
@@ -77,14 +117,10 @@ export async function handleOffer(message) {
     const safeText = rawText ? rawText.slice(0, 3400) : '—';
     const files = [];
 
+    // الإمبد بدون أي منشن، ولون عشوائي، وخط فاصل في الآخر
     const embed = new EmbedBuilder()
-      .setColor(OFFER_COLOR)
-      .setDescription(
-        `<@&${OFFERS_ROLE_ID}>\n\n` +
-        `────────────────────────\n` +
-        `<@&${OFFERS_ROLE_ID}>\n` +
-        `${safeText}`
-      )
+      .setColor(randomColor())
+      .setDescription(`${safeText}\n\n${OFFER_DIVIDER_LINE}`)
       .setTimestamp();
 
     const image = message.attachments.find(a => a.contentType?.startsWith('image/'));
@@ -116,6 +152,7 @@ export async function handleOffer(message) {
         .setStyle(ButtonStyle.Danger),
     );
 
+    // المنشن الوحيد هو فوق الإمبد (خارجه) عشان التنبيه
     const offerMsg = await message.channel.send({
       content: `@everyone <@&${OFFERS_ROLE_ID}>`,
       embeds: [embed],
@@ -171,7 +208,7 @@ async function handleOfferButtons(interaction) {
       : 'None';
 
     const infoEmbed = new EmbedBuilder()
-      .setColor(OFFER_COLOR)
+      .setColor(randomColor())
       .setTitle(`${OFFER_INFO_EMOJI} **Offer Information**`)
       .addFields(
         { name: 'User', value: `<@${ownerId}>` },
@@ -227,6 +264,11 @@ async function handleOfferButtons(interaction) {
 export default {
   name: Events.InteractionCreate,
   async execute(interaction, client) {
+    // أزرار نظام الاقتراحات (نعالجها أول شي قبل أي شي ثاني)
+    if (interaction.isButton() && (interaction.customId === 'sug_up' || interaction.customId === 'sug_down')) {
+      return handleSuggestionVote(interaction);
+    }
+
     const interactionTraceContext = createInteractionTraceContext(interaction);
     interaction.traceContext = interactionTraceContext;
     interaction.traceId = interactionTraceContext.traceId;
