@@ -17,8 +17,16 @@ import { handleOffer } from './interactionCreate.js';
 // ==========================================
 const SUGGESTION_CHANNEL_ID = '1437792846907183165';
 
-// روم العروض
-const OFFERS_CHANNEL_ID = '1435618260581355603';
+// رومات العروض (أي روم تضيف ايديه هنا يشتغل فيه نظام العروض)
+const OFFERS_CHANNEL_IDS = new Set([
+  '1435618260581355603',
+  '1525244109470695555',
+  '1525308016730312714',
+  '1525243825121923383',
+  '1525243892264472729',
+  '1509592290300137683',
+  '1524895972763766845',
+]);
 
 // إيموجي يظهر في بداية نص الاقتراح
 const START_EMOJI_FULL = '<:moderator:1519524179396005908>';
@@ -39,8 +47,8 @@ export default {
         return; // ما نكمل للردود التلقائية أو الأوامر داخل روم الاقتراحات
       }
 
-      // 0.5 نظام العروض
-      if (message.channel.id === OFFERS_CHANNEL_ID) {
+      // 0.5 نظام العروض (كل رومات العروض)
+      if (OFFERS_CHANNEL_IDS.has(message.channel.id)) {
         await handleOffer(message);
         return;
       }
