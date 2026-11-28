@@ -1,11 +1,4 @@
-import {
-  Events,
-  EmbedBuilder,
-  AttachmentBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-} from 'discord.js';
+import { Events, EmbedBuilder, AttachmentBuilder } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { parsePrefixCommand } from '../utils/prefixParser.js';
 import { supportsPrefixExecution, executePrefixCommand, resolvePrefixAccessKey } from '../utils/messageAdapter.js';
@@ -17,36 +10,15 @@ import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abusePr
 import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { buildVoteRow } from '../utils/suggestionVotes.js';
+import { handleOffer } from './interactionCreate.js';
 
 // ==========================================
-// إعدادات نظام الاقتراحات والعروض
+// إعدادات نظام الاقتراحات
 // ==========================================
 const SUGGESTION_CHANNEL_ID = '1437792846907183165';
 
 // روم العروض
 const OFFERS_CHANNEL_ID = '1435618260581355603';
-
-// رول منشن العروض فقط (بدون @everyone)
-const OFFER_ROLE_ID = '1436475409267949678';
-
-// خط فاصل العروض (GIF)
-const DIVIDER_LINE_GIF =
-  'https://cdn.discordapp.com/attachments/1391737614926614588/1555914383253708850/standard-1.gif?backend=b2&ex=6ac2ea70&is=6ac198f0&hm=15533f388cc6ffddc683615e6f416376bd0bd16b83a7ec36e905c0037bc320d7&';
-
-// ألوان عشوائية لإيمبد العروض
-const OFFER_RANDOM_COLORS = [
-  0xff0000,
-  0xffaa00,
-  0x00d166,
-  0x3498db,
-  0x9b59b6,
-  0xe91e63,
-  0xf1c40f,
-];
-
-function getRandomOfferColor() {
-  return OFFER_RANDOM_COLORS[Math.floor(Math.random() * OFFER_RANDOM_COLORS.length)];
-}
 
 // إيموجي يظهر في بداية نص الاقتراح
 const START_EMOJI_FULL = '<:moderator:1519524179396005908>';
@@ -81,62 +53,8 @@ export default {
     } catch (error) {
       logger.error('Error in messageCreate event:', error);
     }
-  },
-};
-
-// ==========================================
-// دالة العروض
-// ==========================================
-export async function handleOffer(message) {
-  try {
-    const offerText = message.content?.trim() || '—';
-    const randomColor = getRandomOfferColor();
-
-    const embed = new EmbedBuilder()
-      .setColor(randomColor)
-      .setDescription(`<@&${OFFER_ROLE_ID}>\n___\n${offerText}\n___`);
-
-    const orderUrl =
-      process.env.OFFER_ORDER_URL || `https://discord.com/channels/${message.guild.id}`;
-
-    const orderRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setLabel('Order Now')
-        .setStyle(ButtonStyle.Link)
-        .setURL(orderUrl),
-    );
-
-    const actionRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`offer_info:${message.author.id}`)
-        .setLabel('Offer Information')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId(`offer_delete:${message.author.id}`)
-        .setLabel('Delete Offer')
-        .setStyle(ButtonStyle.Danger),
-    );
-
-    await message.channel.send({
-      content: null,
-      embeds: [embed],
-      components: [orderRow, actionRow],
-      allowedMentions: {
-        roles: [OFFER_ROLE_ID],
-        users: [],
-        parse: [],
-      },
-    });
-
-    if (DIVIDER_LINE_GIF) {
-      await message.channel.send({ content: DIVIDER_LINE_GIF }).catch(() => {});
-    }
-
-    await message.delete().catch(() => {});
-  } catch (error) {
-    logger.error('Error in handleOffer:', error);
   }
-}
+};
 
 // ==========================================
 // دالة الاقتراحات
