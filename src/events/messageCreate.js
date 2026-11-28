@@ -10,16 +10,12 @@ import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abusePr
 import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { buildVoteRow } from '../utils/suggestionVotes.js';
-import { handleBlackWhite } from '../utils/blackWhite.js';
 import { handleOffer } from './interactionCreate.js';
 
 // ==========================================
 // إعدادات نظام الاقتراحات
 // ==========================================
 const SUGGESTION_CHANNEL_ID = '1437792846907183165';
-
-// روم تحويل الصور إلى أبيض وأسود
-const BW_CHANNEL_ID = '1568262480835117186';
 
 // روم العروض
 const OFFERS_CHANNEL_ID = '1435618260581355603';
@@ -43,13 +39,7 @@ export default {
         return; // ما نكمل للردود التلقائية أو الأوامر داخل روم الاقتراحات
       }
 
-      // 0.5 روم تحويل الصور إلى أبيض وأسود
-      if (message.channel.id === BW_CHANNEL_ID) {
-        await handleBlackWhite(message);
-        return;
-      }
-
-      // 0.75 نظام العروض
+      // 0.5 نظام العروض
       if (message.channel.id === OFFERS_CHANNEL_ID) {
         await handleOffer(message);
         return;
