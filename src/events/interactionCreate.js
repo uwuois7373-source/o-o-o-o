@@ -77,7 +77,7 @@ const TICKET_BUTTON_EMOJI = '<:Gemini_Generated_Image_csza3lcsz:1495076546539684
 const OFFER_INFO_EMOJI = '<:Gemini_Generated_Image_vzqcwfvzq:1495078839322280137>';
 const OFFER_DELETE_EMOJI = '<:Gemini_Generated_Image_csza3lcsz:1495076791302357123>';
 
-// الخط الفاصل اللي يقطع بين الرول والكتابة داخل الإمبد
+// الخط الفاصل: يقطع بين الرول والكتابة، وبين الكتابة والأزرار
 const OFFER_DIVIDER_LINE = '────────────────────────';
 
 const DIVIDER_LINE_GIF =
@@ -117,10 +117,10 @@ export async function handleOffer(message) {
     const safeText = rawText ? rawText.slice(0, 3400) : '—';
     const files = [];
 
-    // منشن الرول داخل الإمبد فقط، ثم خط، ثم الكتابة (ولون عشوائي)
+    // منشن الرول داخل الإمبد فقط، ثم خط، ثم الكتابة، ثم خط ثاني قبل الأزرار (ولون عشوائي)
     const embed = new EmbedBuilder()
       .setColor(randomColor())
-      .setDescription(`<@&${OFFERS_ROLE_ID}>\n${OFFER_DIVIDER_LINE}\n${safeText}`)
+      .setDescription(`<@&${OFFERS_ROLE_ID}>\n${OFFER_DIVIDER_LINE}\n${safeText}\n${OFFER_DIVIDER_LINE}`)
       .setTimestamp();
 
     const image = message.attachments.find(a => a.contentType?.startsWith('image/'));
@@ -152,11 +152,14 @@ export async function handleOffer(message) {
         .setStyle(ButtonStyle.Danger),
     );
 
-    // بدون أي منشن خارج الإمبد
+    // نرسل المنشن مؤقتاً في الـ content عشان التنبيه يوصل لأعضاء الرول،
+    // وبعدها نحذفه من الرسالة (تحت) فيبقى المنشن داخل الإمبد فقط
     const offerMsg = await message.channel.send({
+      content: `<@&${OFFERS_ROLE_ID}>`,
       embeds: [embed],
       components: [linkRow, actionRow],
       files,
+      allowedMentions: { roles: [OFFERS_ROLE_ID] },
     });
 
     const dividerMsg = await message.channel.send({
@@ -176,7 +179,7 @@ export async function handleOffer(message) {
         .setStyle(ButtonStyle.Danger),
     );
 
-    await offerMsg.edit({ components: [linkRow, updatedActionRow] }).catch(() => {});
+    await offerMsg.edit({ content: '', components: [linkRow, updatedActionRow] }).catch(() => {});
     await message.delete().catch(() => {});
   } catch (error) {
     logger.error('Error handling offer:', error);
