@@ -251,7 +251,7 @@ async function cmdBan(message) {
   return say(message, `**تم حظر <@${user.id}> بنجاح**`);
 }
 
-// مسح 500  →  يمسح عدد رسائل (لين 1000)
+// مسح 500  →  يمسح رسائل الأعضاء فقط (ولا يمسح رسائل البوتات)
 async function cmdClear(message, args) {
   const n = parseInt(args[0], 10);
   if (!n || n < 1) {
@@ -263,16 +263,34 @@ async function cmdClear(message, args) {
 
   let total = 0;
   let remaining = amount;
+  let lastId;
 
   while (remaining > 0) {
-    const batch = Math.min(remaining, 100);
-    const deleted = await message.channel.bulkDelete(batch, true);
-    total += deleted.size;
-    if (deleted.size < batch) break; // خلصت الرسائل أو باقي رسائل أقدم من 14 يوم
-    remaining -= deleted.size;
+    const fetched = await message.channel.messages.fetch({
+      limit: 100,
+      ...(lastId ? { before: lastId } : {}),
+    });
+    if (fetched.size === 0) break;
+
+    lastId = fetched.last().id;
+
+    // نستبعد رسائل البوتات تماماً ولا نمسحها
+    const userMessages = fetched
+      .filter(m => !m.author.bot)
+      .first(remaining);
+
+    if (userMessages.length > 0) {
+      const deleted = await message.channel.bulkDelete(userMessages, true);
+      total += deleted.size;
+      remaining -= deleted.size;
+    }
+
+    // إذا وصلنا لرسائل أقدم من 14 يوم و bulkDelete ما مسحها، نوقف لتجنب حلقة لا نهائية
+    const hasOldMessages = fetched.some(m => !m.author.bot && (Date.now() - m.createdTimestamp) > 14 * 86400000);
+    if (hasOldMessages && userMessages.length > 0) break;
   }
 
-  const notice = await say(message, `**تم مسح ${total} رسالة**`);
+  const notice = await say(message, `**تم مسح ${total} رسالة (بدون المساس برسائل البوتات)**`);
   setTimeout(() => notice?.delete().catch(() => {}), 5000);
   return true;
 }
