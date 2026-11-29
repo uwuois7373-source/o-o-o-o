@@ -7,7 +7,7 @@ import {
 import { logger } from './logger.js';
 
 // ايدي الروم الصوتي اللي يبقى فيه البوت (حط ايدي الروم هنا)
-const STAY_VOICE_CHANNEL_ID = 'PUT_VOICE_CHANNEL_ID_HERE';
+const STAY_VOICE_CHANNEL_ID = '1415546159417655346';
 
 // كل كم ثانية يتأكد البوت إنه داخل الروم (ويرجع لو طلع)
 const CHECK_INTERVAL_MS = 60 * 1000;
