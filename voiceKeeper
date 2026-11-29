@@ -1,0 +1,71 @@
+import {
+  joinVoiceChannel,
+  entersState,
+  getVoiceConnection,
+  VoiceConnectionStatus,
+} from '@discordjs/voice';
+import { logger } from './logger.js';
+
+// ايدي الروم الصوتي اللي يبقى فيه البوت (حط ايدي الروم هنا)
+const STAY_VOICE_CHANNEL_ID = 'PUT_VOICE_CHANNEL_ID_HERE';
+
+// كل كم ثانية يتأكد البوت إنه داخل الروم (ويرجع لو طلع)
+const CHECK_INTERVAL_MS = 60 * 1000;
+
+let timer = null;
+
+// force = true: يدخل الروم حتى لو البوت في روم ثاني (يستخدمه الأمر اليدوي)
+export async function joinStayChannel(client, force = false) {
+  try {
+    const channel = await client.channels.fetch(STAY_VOICE_CHANNEL_ID).catch(() => null);
+    if (!channel || !channel.isVoiceBased()) {
+      logger.warn('Voice keeper: stay voice channel not found, check STAY_VOICE_CHANNEL_ID');
+      return false;
+    }
+
+    const guild = channel.guild;
+    const me = guild.members.me || (await guild.members.fetchMe().catch(() => null));
+    const currentId = me?.voice?.channelId;
+
+    // داخل الروم الصحيح من قبل
+    if (currentId === channel.id && getVoiceConnection(guild.id)) return true;
+
+    // البوت في روم ثاني (غالباً موسيقى): ما نسحبه إلا لو الأمر يدوي
+    if (currentId && currentId !== channel.id && !force) return false;
+
+    const connection = joinVoiceChannel({
+      channelId: channel.id,
+      guildId: guild.id,
+      adapterCreator: guild.voiceAdapterCreator,
+      selfDeaf: true,
+    });
+
+    // لو انفصل عن الروم، نحاول نرجعه
+    connection.on(VoiceConnectionStatus.Disconnected, async () => {
+      try {
+        await Promise.race([
+          entersState(connection, VoiceConnectionStatus.Signalling, 5000),
+          entersState(connection, VoiceConnectionStatus.Connecting, 5000),
+        ]);
+        // يعيد الاتصال لحاله (مثلاً نُقل لروم ثاني)
+      } catch {
+        connection.destroy();
+        setTimeout(() => joinStayChannel(client), 5000);
+      }
+    });
+
+    await entersState(connection, VoiceConnectionStatus.Ready, 30000);
+    logger.info(`Voice keeper: joined voice channel ${channel.id}`);
+    return true;
+  } catch (error) {
+    logger.error('Voice keeper error:', error);
+    return false;
+  }
+}
+
+// يشغّل الدخول التلقائي عند تشغيل البوت، وفحص دوري
+export function startVoiceKeeper(client) {
+  joinStayChannel(client);
+  if (timer) return;
+  timer = setInterval(() => joinStayChannel(client), CHECK_INTERVAL_MS);
+}
