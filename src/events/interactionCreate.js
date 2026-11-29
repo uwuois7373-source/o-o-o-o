@@ -29,6 +29,7 @@ import { isCollectorManagedComponent } from '../utils/collectorComponents.js';
 import { ResponseCoordinator } from '../utils/responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from '../utils/permissionGuard.js';
 import { buildVoteRow, toggleVote } from '../utils/suggestionVotes.js';
+import { isFeedbackInteraction, handleFeedbackInteraction } from '../utils/feedbackSystem.js';
 
 // ==========================================
 // نظام الاقتراحات: أزرار التصويت
@@ -265,6 +266,11 @@ export default {
     // أزرار نظام الاقتراحات (نعالجها أول شي قبل أي شي ثاني)
     if (interaction.isButton() && (interaction.customId === 'sug_up' || interaction.customId === 'sug_down')) {
       return handleSuggestionVote(interaction);
+    }
+
+    // نظام الفيدباك (أزرار + نماذج)
+    if (isFeedbackInteraction(interaction)) {
+      return handleFeedbackInteraction(interaction);
     }
 
     const interactionTraceContext = createInteractionTraceContext(interaction);
