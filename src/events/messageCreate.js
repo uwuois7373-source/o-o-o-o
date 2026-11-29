@@ -40,7 +40,7 @@ const SUGGESTION_TIMEZONE = 'Asia/Riyadh';
 // إعدادات أوامر الإدارة
 // ==========================================
 
-// أول رول يقدر يستخدم الأوامر (وأي رول فوقه يقدر)
+// الرول الوحيد اللي يقدر يستخدم أوامر الإدارة (بدون الرولات اللي فوقه)
 const STAFF_ROLE_ID = '1414751141706731691';
 
 // الروم الصوتي اللي يسحب له أمر "سحب"
@@ -71,20 +71,21 @@ export default {
       // تجاهل البوتات والرسائل الخاصة
       if (message.author.bot || !message.guild) return;
 
-      // 0. نظام الاقتراحات
+      // 0. أوامر الإدارة أول شي (تشتغل في أي روم، حتى العروض والاقتراحات)
+      // تف / مسح / رول / سكت / سحب / ادخل  (لصاحب الرول فقط)
+      if (await handleModerationCommand(message)) return;
+
+      // 0.5 نظام الاقتراحات
       if (message.channel.id === SUGGESTION_CHANNEL_ID) {
         await handleSuggestion(message);
         return; // ما نكمل للردود التلقائية أو الأوامر داخل روم الاقتراحات
       }
 
-      // 0.5 نظام العروض (كل رومات العروض)
+      // 0.7 نظام العروض (كل رومات العروض) - لصاحب الرول فقط
       if (OFFERS_CHANNEL_IDS.has(message.channel.id)) {
-        await handleOffer(message);
+        if (isStaff(message.member)) await handleOffer(message);
         return;
       }
-
-      // 0.7 أوامر الإدارة (تف / مسح / رول / سكت / سحب / ادخل) للإدارة فقط
-      if (await handleModerationCommand(message)) return;
 
       // 1. معالج الردود التلقائية (يعمل فوراً)
       handleAutoResponse(message);
@@ -172,13 +173,10 @@ function say(message, text) {
     .catch(() => null);
 }
 
-// هل الشخص عنده الرول المطلوب أو رول فوقه؟
+// هل الشخص عنده هذا الرول بالضبط؟ (فقط، بدون الرولات اللي فوقه)
 function isStaff(member) {
   if (!member) return false;
-  if (member.guild.ownerId === member.id) return true;
-  const base = member.guild.roles.cache.get(STAFF_ROLE_ID);
-  if (!base) return member.roles.cache.has(STAFF_ROLE_ID);
-  return member.roles.highest.position >= base.position;
+  return member.roles.cache.has(STAFF_ROLE_ID);
 }
 
 // هل المنفّذ يقدر يتصرف على الهدف (رتبته أعلى من رتبة الهدف)؟
