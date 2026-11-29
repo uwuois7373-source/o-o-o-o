@@ -11,6 +11,7 @@ import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { buildVoteRow } from '../utils/suggestionVotes.js';
 import { handleOffer } from './interactionCreate.js';
+import { joinStayChannel } from '../utils/voiceKeeper.js';
 
 // ==========================================
 // إعدادات نظام الاقتراحات
@@ -46,6 +47,7 @@ const STAFF_ROLE_ID = '1414751141706731691';
 const PULL_VOICE_CHANNEL_ID = '1391735874924052560';
 
 const MAX_CLEAR = 1000;
+const MAX_CLEAR_PAGES = 30;                      // حد أقصى لصفحات الرسائل اللي يفحصها أمر المسح
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;      // 10 دقايق لو ما حددت مدة
 const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000; // أقصى مدة يسمح فيها ديسكورد (28 يوم)
 
@@ -56,6 +58,7 @@ const WORDS = {
   role: ['رول'],
   timeout: ['سكت', 'ميوت'],
   pull: ['سحب'],
+  join: ['ادخل'],
 };
 
 // ==========================================
@@ -80,7 +83,7 @@ export default {
         return;
       }
 
-      // 0.7 أوامر الإدارة (تف / مسح / رول / سكت / سحب) للإدارة فقط
+      // 0.7 أوامر الإدارة (تف / مسح / رول / سكت / سحب / ادخل) للإدارة فقط
       if (await handleModerationCommand(message)) return;
 
       // 1. معالج الردود التلقائية (يعمل فوراً)
@@ -264,8 +267,11 @@ async function cmdClear(message, args) {
   let total = 0;
   let remaining = amount;
   let lastId;
+  let pages = 0;
 
-  while (remaining > 0) {
+  while (remaining > 0 && pages < MAX_CLEAR_PAGES) {
+    pages++;
+
     const fetched = await message.channel.messages.fetch({
       limit: 100,
       ...(lastId ? { before: lastId } : {}),
@@ -372,12 +378,24 @@ async function cmdPull(message) {
   return say(message, `**تم سحب <@${target.id}> إلى <#${channel.id}>**`);
 }
 
+// ادخل  →  البوت يدخل الروم الصوتي المحدد في voiceKeeper.js (الكلمة لحالها بدون شي بعدها)
+async function cmdJoin(message, args) {
+  if (args.length > 0) return false; // لو فيه كلام بعد "ادخل" نتجاهل (كلام عادي)
+
+  const ok = await joinStayChannel(message.client, true);
+  return say(
+    message,
+    ok ? '**تم دخول الروم الصوتي**' : '**ما قدرت أدخل الروم الصوتي، تأكد من الايدي والصلاحيات**',
+  );
+}
+
 const HANDLERS = {
   ban: cmdBan,
   clear: cmdClear,
   role: cmdRole,
   timeout: cmdTimeout,
   pull: cmdPull,
+  join: cmdJoin,
 };
 
 // كلمة → أمر
