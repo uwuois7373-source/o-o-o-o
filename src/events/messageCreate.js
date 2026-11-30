@@ -12,6 +12,7 @@ import { isCommandEnabled } from '../services/commandAccessService.js';
 import { buildVoteRow } from '../utils/suggestionVotes.js';
 import { handleOffer } from './interactionCreate.js';
 import { joinStayChannel } from '../utils/voiceKeeper.js';
+import { sendFeedbackPanel, sendFeedbackStats } from '../utils/feedbackSystem.js';
 
 // ==========================================
 // إعدادات نظام الاقتراحات
@@ -59,6 +60,8 @@ const WORDS = {
   timeout: ['سكت', 'ميوت'],
   pull: ['سحب'],
   join: ['ادخل'],
+  feedbackPanel: ['فيدباك'],
+  feedbackStats: ['تقييمات'],
 };
 
 // ==========================================
@@ -387,6 +390,18 @@ async function cmdJoin(message, args) {
   );
 }
 
+// فيدباك  →  ينشر لوحة الفيدباك في الروم (الكلمة لحالها)
+async function cmdFeedbackPanel(message, args) {
+  if (args.length > 0) return false;
+  return sendFeedbackPanel(message);
+}
+
+// تقييمات  →  إحصائيات الفيدباك (الكلمة لحالها)
+async function cmdFeedbackStats(message, args) {
+  if (args.length > 0) return false;
+  return sendFeedbackStats(message);
+}
+
 const HANDLERS = {
   ban: cmdBan,
   clear: cmdClear,
@@ -394,6 +409,8 @@ const HANDLERS = {
   timeout: cmdTimeout,
   pull: cmdPull,
   join: cmdJoin,
+  feedbackPanel: cmdFeedbackPanel,
+  feedbackStats: cmdFeedbackStats,
 };
 
 // كلمة → أمر
