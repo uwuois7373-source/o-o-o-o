@@ -1,4 +1,11 @@
-import { Events, EmbedBuilder, AttachmentBuilder } from 'discord.js';
+import {
+  Events,
+  EmbedBuilder,
+  AttachmentBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+} from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { parsePrefixCommand } from '../utils/prefixParser.js';
 import { supportsPrefixExecution, executePrefixCommand, resolvePrefixAccessKey } from '../utils/messageAdapter.js';
@@ -10,87 +17,63 @@ import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abusePr
 import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { buildVoteRow } from '../utils/suggestionVotes.js';
-import * as interactionCreateModule from './interactionCreate.js';
-import { joinStayChannel } from '../utils/voiceKeeper.js';
-import { sendFeedbackPanel, sendFeedbackStats } from '../utils/feedbackSystem.js';
 
 // ==========================================
-// إعدادات نظام الاقتراحات
+// إعدادات نظام الاقتراحات والعروض
 // ==========================================
 const SUGGESTION_CHANNEL_ID = '1437792846907183165';
 
-// رومات العروض (أي روم تضيف ايديه هنا يشتغل فيه نظام العروض)
-const OFFERS_CHANNEL_IDS = new Set([
-  '1435618260581355603',
-  '1525244109470695555',
-  '1525308016730312714',
-  '1525243825121923383',
-  '1525243892264472729',
-  '1509592290300137683',
-  '1524895972763766845',
-]);
+// روم العروض
+const OFFERS_CHANNEL_ID = '1435618260581355603';
 
-// إيموجي يظهر في بداية نص الاقتراح وأوامر الإدارة
+// رول منشن العروض فقط (بدون @everyone)
+const OFFER_ROLE_ID = '1436475409267949678';
+
+// خط فاصل العروض (GIF)
+const DIVIDER_LINE_GIF =
+  'https://cdn.discordapp.com/attachments/1391737614926614588/1555914383253708850/standard-1.gif?backend=b2&ex=6ac2ea70&is=6ac198f0&hm=15533f388cc6ffddc683615e6f416376bd0bd16b83a7ec36e905c0037bc320d7&';
+
+// ألوان عشوائية لإيمبد العروض
+const OFFER_RANDOM_COLORS = [
+  0xff0000,
+  0xffaa00,
+  0x00d166,
+  0x3498db,
+  0x9b59b6,
+  0xe91e63,
+  0xf1c40f,
+];
+
+function getRandomOfferColor() {
+  return OFFER_RANDOM_COLORS[Math.floor(Math.random() * OFFER_RANDOM_COLORS.length)];
+}
+
+// إيموجي يظهر في بداية نص الاقتراح
 const START_EMOJI_FULL = '<:moderator:1519524179396005908>';
-const MOD = START_EMOJI_FULL;
 
 // المنطقة الزمنية للوقت اللي يظهر في أسفل الاقتراح (غيّرها لو تبي)
 const SUGGESTION_TIMEZONE = 'Asia/Riyadh';
 
-// ==========================================
-// إعدادات أوامر الإدارة
-// ==========================================
-
-// الرول الوحيد اللي يقدر يستخدم أوامر الإدارة (بدون الرولات اللي فوقه)
-const STAFF_ROLE_ID = '1414751141706731691';
-
-// الروم الصوتي اللي يسحب له أمر "سحب"
-const PULL_VOICE_CHANNEL_ID = '1391735874924052560';
-
-const MAX_CLEAR = 1000;
-const MAX_CLEAR_PAGES = 30;
-const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
-const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000;
-
-// الكلمات اللي تشغّل كل أمر
-const WORDS = {
-  ban: ['تف', 'بان'],
-  clear: ['مسح'],
-  role: ['رول'],
-  timeout: ['سكت', 'ميوت'],
-  pull: ['سحب'],
-  join: ['ادخل'],
-  feedbackPanel: ['فيدباك'],
-  feedbackStats: ['تقييمات'],
-};
-
-// ==========================================
-// نقطة الدخول الرئيسية للحدث
-// ==========================================
 export default {
   name: Events.MessageCreate,
   async execute(message, client) {
     try {
-      if (!message || message.author?.bot || !message.guild) return;
+      // تجاهل البوتات والرسائل الخاصة
+      if (message.author.bot || !message.guild) return;
 
-      // 0. أوامر الإدارة أول شي (تشتغل في أي روم، حتى العروض والاقتراحات)
-      if (await handleModerationCommand(message)) return;
-
-      // 0.5 نظام الاقتراحات
+      // 0. نظام الاقتراحات
       if (message.channel.id === SUGGESTION_CHANNEL_ID) {
         await handleSuggestion(message);
+        return; // ما نكمل للردود التلقائية أو الأوامر داخل روم الاقتراحات
+      }
+
+      // 0.5 نظام العروض
+      if (message.channel.id === OFFERS_CHANNEL_ID) {
+        await handleOffer(message);
         return;
       }
 
-      // 0.7 نظام العروض (كل رومات العروض) - لصاحب الرول فقط
-      if (OFFERS_CHANNEL_IDS.has(message.channel.id)) {
-        if (isStaff(message.member) && typeof interactionCreateModule.handleOffer === 'function') {
-          await interactionCreateModule.handleOffer(message);
-        }
-        return;
-      }
-
-      // 1. معالج الردود التلقائية
+      // 1. معالج الردود التلقائية (يعمل فوراً)
       handleAutoResponse(message);
 
       // 2. معالج الأوامر العادية
@@ -102,29 +85,85 @@ export default {
 };
 
 // ==========================================
+// دالة العروض
+// ==========================================
+export async function handleOffer(message) {
+  try {
+    const offerText = message.content?.trim() || '—';
+    const randomColor = getRandomOfferColor();
+
+    const embed = new EmbedBuilder()
+      .setColor(randomColor)
+      .setDescription(`<@&${OFFER_ROLE_ID}>\n___\n${offerText}\n___`);
+
+    const orderUrl =
+      process.env.OFFER_ORDER_URL || `https://discord.com/channels/${message.guild.id}`;
+
+    const orderRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setLabel('Order Now')
+        .setStyle(ButtonStyle.Link)
+        .setURL(orderUrl),
+    );
+
+    const actionRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`offer_info:${message.author.id}`)
+        .setLabel('Offer Information')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`offer_delete:${message.author.id}`)
+        .setLabel('Delete Offer')
+        .setStyle(ButtonStyle.Danger),
+    );
+
+    await message.channel.send({
+      content: null,
+      embeds: [embed],
+      components: [orderRow, actionRow],
+      allowedMentions: {
+        roles: [OFFER_ROLE_ID],
+        users: [],
+        parse: [],
+      },
+    });
+
+    if (DIVIDER_LINE_GIF) {
+      await message.channel.send({ content: DIVIDER_LINE_GIF }).catch(() => {});
+    }
+
+    await message.delete().catch(() => {});
+  } catch (error) {
+    logger.error('Error in handleOffer:', error);
+  }
+}
+
+// ==========================================
 // دالة الاقتراحات
 // ==========================================
 async function handleSuggestion(message) {
   try {
-    const rawText = (message.content || '').trim();
+    const rawText = message.content.trim();
+
+    // لو الرسالة فاضية تماماً (بدون نص ولا مرفقات) نتجاهلها
     if (!rawText && message.attachments.size === 0) return;
 
     const displayName = message.member?.displayName || message.author.username;
     const avatar = message.author.displayAvatarURL({ extension: 'png', size: 256 });
     const unix = Math.floor(Date.now() / 1000);
 
-    const footerDate = new Date()
-      .toLocaleString('en-GB', {
-        timeZone: SUGGESTION_TIMEZONE,
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      })
-      .replace(',', '');
+    // الوقت بصيغة: 26/11/2026 14:03
+    const footerDate = new Date().toLocaleString('en-GB', {
+      timeZone: SUGGESTION_TIMEZONE,
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).replace(',', '');
 
+    // نص الاقتراح داخل بلوك كود (مع تنظيفه وقص الطويل)
     const safeText = (rawText || '—').replace(/`/g, 'ˋ').slice(0, 1000);
 
     const embed = new EmbedBuilder()
@@ -141,6 +180,7 @@ async function handleSuggestion(message) {
         iconURL: avatar,
       });
 
+    // الصورة المرفقة تظهر على اليمين (مصغرة)، وإلا نعرض صورة الشخص
     const files = [];
     const image = message.attachments.find(a => a.contentType?.startsWith('image/'));
     if (image) {
@@ -152,6 +192,7 @@ async function handleSuggestion(message) {
       embed.setThumbnail(avatar);
     }
 
+    // نرسل الاقتراح أول (يعيد رفع الصورة)، وبعدها نحذف رسالة الشخص
     await message.channel.send({
       embeds: [embed],
       components: [buildVoteRow(0, 0)],
@@ -164,150 +205,117 @@ async function handleSuggestion(message) {
 }
 
 // ==========================================
-// دوال مساعدة لأوامر الإدارة
+// دالة الرد التلقائي (نظيفة وتعمل بدون توقف)
 // ==========================================
-function say(message, text) {
-  return message.channel
-    .send({ content: `${MOD} ${text}`, allowedMentions: { parse: [] } })
-    .catch(() => null);
-}
+function handleAutoResponse(message) {
+  try {
+    const content = message.content.trim().toLowerCase();
 
-function isStaff(member) {
-  if (!member) return false;
-  return Boolean(member.roles?.cache?.has(STAFF_ROLE_ID));
-}
-
-function canActOn(author, target) {
-  if (!author || !target) return false;
-  if (author.guild.ownerId === author.id) return true;
-  if (target.id === target.guild.ownerId) return false;
-  return author.roles.highest.position > target.roles.highest.position;
-}
-
-async function getTarget(message) {
-  const user = message.mentions.users.first();
-  if (!user) return null;
-  const cached = message.mentions.members?.get(user.id);
-  if (cached) return cached;
-  return message.guild.members.fetch(user.id).catch(() => null);
-}
-
-function parseDuration(text) {
-  if (!text) return DEFAULT_TIMEOUT_MS;
-  const m = text.trim().toLowerCase().match(/^(\d+)\s*(s|m|h|d|ث|د|س|ي)?$/);
-  if (!m) return null;
-  const n = Number(m[1]);
-  const unit = m[2] || 'm';
-  const mult = {
-    s: 1000, 'ث': 1000,
-    m: 60000, 'د': 60000,
-    h: 3600000, 'س': 3600000,
-    d: 86400000, 'ي': 86400000,
-  }[unit];
-  const ms = n * mult;
-  if (!ms || ms <= 0) return null;
-  return Math.min(ms, MAX_TIMEOUT_MS);
-}
-
-function formatDuration(ms) {
-  const d = Math.floor(ms / 86400000);
-  const h = Math.floor((ms % 86400000) / 3600000);
-  const m = Math.floor((ms % 3600000) / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  const parts = [];
-  if (d) parts.push(`${d} يوم`);
-  if (h) parts.push(`${h} ساعة`);
-  if (m) parts.push(`${m} دقيقة`);
-  if (s && !d && !h) parts.push(`${s} ثانية`);
-  return parts.join(' و ') || '0';
-}
-
-// ==========================================
-// أوامر الإدارة
-// ==========================================
-
-async function cmdBan(message) {
-  const user = message.mentions.users.first();
-  if (!user) return false;
-
-  if (user.id === message.author.id) return say(message, '**ما تقدر تحظر نفسك**');
-  if (user.id === message.client.user.id) return say(message, '**ما أقدر أحظر نفسي**');
-
-  const target = await getTarget(message);
-  if (target) {
-    if (!canActOn(message.member, target)) {
-      return say(message, '**ما تقدر تحظر عضو رتبته مثل رتبتك أو أعلى**');
+    if (content === 'ip') {
+      message.reply('144.217.62.159:7777').catch(() => {});
+    } else if (content === 'fayt') {
+      message.reply('pr.sampdroid.app:7777').catch(() => {});
+    } else if (content === 'خط') {
+      message.reply('https://cdn.discordapp.com/attachments/1391737614926614588/1555914383253708850/standard-1.gif?backend=b2&ex=6ac2ea70&is=6ac198f0&hm=15533f388cc6ffddc683615e6f416376bd0bd16b83a7ec36e905c0037bc320d7&').catch(() => {});
+    } else if (content === 'رابط') {
+      message.reply('𝐃𝐙  𝐓𝐎𝐏  | 𝐌𝐎𝐃𝐒  2𝐊\nhttps://discord.gg/CdGddfWQZq').catch(() => {});
     }
-    if (!target.bannable) {
-      return say(message, '**ما أقدر أحظره، رتبته أعلى من رتبة البوت أو ما عندي صلاحية**');
+  } catch (error) {
+    logger.error('Error handling auto response:', error);
+  }
+}
+
+// ==========================================
+// معالج أوامر البريفكس
+// ==========================================
+async function handlePrefixCommand(message, client) {
+  try {
+    const guildConfig = await getGuildConfig(client, message.guild.id);
+    const prefix = guildConfig?.prefix || getCommandPrefix();
+    const parsed = parsePrefixCommand(message.content, prefix);
+
+    if (!parsed) return;
+
+    let { commandName, args } = parsed;
+    const musicPrefixShortcut = commandName.toLowerCase();
+    const MUSIC_PREFIX_SHORTCUTS = new Set(['leave', 'pause', 'resume', 'skip', 'stop', 'volume']);
+    if (MUSIC_PREFIX_SHORTCUTS.has(musicPrefixShortcut)) {
+      commandName = 'music';
+      args = [musicPrefixShortcut, ...args];
     }
-  }
 
-  await message.guild.members.ban(user.id, { reason: `Banned by ${message.author.tag}` });
-  return say(message, `**تم حظر <@${user.id}> بنجاح**`);
-}
+    const resolvedCommandName = resolveCommandAlias(commandName);
+    const command = client.commands.get(resolvedCommandName);
 
-async function cmdClear(message, args) {
-  const n = parseInt(args[0], 10);
-  if (!n || n < 1) {
-    return say(message, `**الاستخدام:** \`مسح 100\` (من 1 إلى ${MAX_CLEAR} رسالة)`);
-  }
+    if (!command) return;
 
-  const amount = Math.min(n, MAX_CLEAR);
-  await message.delete().catch(() => {});
+    if (isMaintenanceMode() && !isBotOwner(message.author.id)) {
+      await message.channel.send({
+        embeds: [createEmbed({
+          title: 'Maintenance Mode',
+          description: getBotMessage('maintenanceMode'),
+          color: 'warning',
+        })],
+      }).catch(() => {});
+      return;
+    }
 
-  let total = 0;
-  let remaining = amount;
-  let lastId;
-  let pages = 0;
+    if (!isCommandCategoryEnabled(command.category)) {
+      await message.channel.send({
+        embeds: [createEmbed({
+          title: 'Feature Disabled',
+          description: getBotMessage('commandDisabled'),
+          color: 'error',
+        })],
+      }).catch(() => {});
+      return;
+    }
 
-  while (remaining > 0 && pages < MAX_CLEAR_PAGES) {
-    pages++;
+    const restriction = getPrefixRestriction(command, args, resolveSubcommandAlias);
+    if (!supportsPrefixExecution(command) || restriction.blocked) {
+      if (restriction.blocked && restriction.reason) {
+        const embed = createEmbed({
+          title: 'Slash Command Only',
+          description: `${restriction.reason}\nUse \`/${resolvedCommandName}\` instead.`,
+          color: 'info',
+        });
+        await message.channel.send({ embeds: [embed] }).catch(() => {});
+      }
+      return;
+    }
 
-    const fetched = await message.channel.messages.fetch({
-      limit: 100,
-      ...(lastId ? { before: lastId } : {}),
-    });
-    if (fetched.size === 0) break;
+    if (!(await isCommandEnabled(client, message.guild.id, resolvePrefixAccessKey(command.data, args), command.category))) {
+      const embed = createEmbed({
+        title: 'Command Disabled',
+        description: 'This command has been disabled for this server.',
+        color: 'error',
+      });
+      await message.channel.send({ embeds: [embed] }).catch(() => {});
+      return;
+    }
 
-    lastId = fetched.last().id;
-
-    const userMessages = fetched
-      .filter(m => !m.author?.bot)
-      .first(remaining);
-
-    if (userMessages.length === 0) continue;
-
-    const deleted = await message.channel.bulkDelete(userMessages, true);
-    if (!deleted || deleted.size === 0) break;
-
-    total += deleted.size;
-    remaining -= deleted.size;
-  }
-
-  const notice = await say(message, `**تم مسح ${total} رسالة (بدون المساس برسائل البوتات)**`);
-  setTimeout(() => notice?.delete().catch(() => {}), 5000);
-  return true;
-}
-
-async function cmdRole(message) {
-  const role = message.mentions.roles.first();
-  const target = role ? await getTarget(message) : null;
-
-  if (!role || !target) {
-    return say(
-      message,
-      '**طريقة الاستخدام:**\n' +
-      'اكتب `رول` ثم منشن العضو ثم منشن الرول.\n' +
-      'مثال: `رول @العضو @الرول`\n' +
-      'وبيعطيه البوت الرول.',
+    const mockInteractionForProtection = {
+      guildId: message.guild.id,
+      user: message.author,
+    };
+    const abuseProtection = await enforceAbuseProtection(
+      mockInteractionForProtection,
+      command,
+      resolvedCommandName,
     );
-  }
+    if (!abuseProtection.allowed) {
+      const formattedCooldown = formatCooldownDuration(abuseProtection.remainingMs);
+      const embed = createEmbed({
+        title: 'Command Cooldown',
+        description: `This command is on cooldown. Please wait ${formattedCooldown} before trying again.`,
+        color: 'error',
+      });
+      await message.channel.send({ embeds: [embed] }).catch(() => {});
+      return;
+    }
 
-  const isOwner = message.guild.ownerId === message.author.id;
-
-  if (role.managed || role.id === message.guild.id) {
-    return say(message, '**هذا الرول ما ينعطى (رول بوت أو @everyone)**');
+    await executePrefixCommand(command, message, args, client, prefix, guildConfig);
+  } catch (error) {
+    logger.error('Error handling prefix command:', error);
   }
-  if (!isOwner && role.position >= message.member.roles.highest.position) {
-    return say(message, '**ما تقدر تع
+}
