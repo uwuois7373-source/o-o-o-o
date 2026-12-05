@@ -158,7 +158,7 @@ async function handleStaffDirectCommands(message) {
       }
 
       const reason = parts.slice(2).join(' ').trim() || 'لم يتم تحديد سبب';
-      await targetMember.ban({ reason: `${reason} \vert{} بواسطة ${message.author.tag}` });
+      await targetMember.ban({ reason: `${reason} | بواسطة ${message.author.tag}` });
       await message.reply(`✅ تم حظر **${targetMember.user.tag}** بنجاح.\n**السبب:** ${reason}`).catch(() => {});
       return true;
     }
@@ -275,8 +275,30 @@ async function handleStaffDirectCommands(message) {
       }
 
       const reason = parts.slice(reasonStartIndex).join(' ').trim() || 'لم يتم تحديد سبب';
-      await targetMember.timeout(durationMs, `${reason} \vert{} بواسطة ${message.author.tag}`);
-      await message.reply(`🔇 تم إعطاء **${targetMember.user.tag}** تايم أوت بنجاح.\n**السبب:** ${reason}`).catch(() => {}); return true; }  if (cmd === 'سحب') { const targetMember = message.mentions.members.first(); if (!targetMember) { await message.reply('❌ منشن العضو الذي تريد سحبه، مثال: `سحب @عضو`').catch(() => {}); return true; }  if (!targetMember.voice?.channel) { await message.reply('❌ العضو المذكور غير متواجد في أي روم صوتي حالياً.').catch(() => {}); return true; }  const voiceChannel = message.guild.channels.cache.get(TARGET_VOICE_CHANNEL_ID); if (!voiceChannel) { await message.reply('❌ الروم الصوتي المحدد غير موجود في السيرفر.').catch(() => {}); return true; }  await targetMember.voice.setChannel(voiceChannel, `سحب بواسطة ${message.author.tag}`);
+      await targetMember.timeout(durationMs, `${reason} | بواسطة ${message.author.tag}`);
+      await message.reply(`🔇 تم إعطاء **${targetMember.user.tag}** تايم أوت بنجاح.\n**السبب:** ${reason}`).catch(() => {});
+      return true;
+    }
+
+    if (cmd === 'سحب') {
+      const targetMember = message.mentions.members.first();
+      if (!targetMember) {
+        await message.reply('❌ منشن العضو الذي تريد سحبه، مثال: `سحب @عضو`').catch(() => {});
+        return true;
+      }
+
+      if (!targetMember.voice?.channel) {
+        await message.reply('❌ العضو المذكور غير متواجد في أي روم صوتي حالياً.').catch(() => {});
+        return true;
+      }
+
+      const voiceChannel = message.guild.channels.cache.get(TARGET_VOICE_CHANNEL_ID);
+      if (!voiceChannel) {
+        await message.reply('❌ الروم الصوتي المحدد غير موجود في السيرفر.').catch(() => {});
+        return true;
+      }
+
+      await targetMember.voice.setChannel(voiceChannel, `سحب بواسطة ${message.author.tag}`);
       await message.reply(`🔊 تم سحب **${targetMember.user.tag}** إلى <#${TARGET_VOICE_CHANNEL_ID}> بنجاح.`).catch(() => {});
       return true;
     }
@@ -363,3 +385,112 @@ function handleAutoResponse(message) {
       message.reply('144.217.62.159:7777').catch(() => {});
     } else if (content === 'fayt') {
       message.reply('pr.sampdroid.app:7777').catch(() => {});
+    } else if (content === 'خط') {
+      message.reply('https://cdn.discordapp.com/attachments/1391737614926614588/1555914383253708850/standard-1.gif?backend=b2&ex=6ac2ea70&is=6ac198f0&hm=15533f388cc6ffddc683615e6f416376bd0bd16b83a7ec36e905c0037bc320d7&').catch(() => {});
+    } else if (content === 'رابط') {
+      message.reply('𝐃𝐙  𝐓𝐎𝐏  | 𝐌𝐎𝐃𝐒  2𝐊\nhttps://discord.gg/CdGddfWQZq').catch(() => {});
+    } else if (content === 'تفضل') {
+      message.reply(TAFADDAL_REPLY).catch(() => {});
+    } else if (content === 'شعار' || content === 'شعهار') {
+      message.reply(CLAN_TAG_REPLY).catch(() => {});
+    } else if (content === 'تقديم') {
+      message.reply(TAQDIM_REPLY).catch(() => {});
+    } else if (content === 'اعلان' || content === 'إعلان') {
+      message.reply(IALAN_REPLY).catch(() => {});
+    }
+  } catch (error) {
+    logger.error('Error handling auto response:', error);
+  }
+}
+
+async function handlePrefixCommand(message, client) {
+  try {
+    const guildConfig = await getGuildConfig(client, message.guild.id);
+    const prefix = guildConfig?.prefix || getCommandPrefix();
+    const parsed = parsePrefixCommand(message.content, prefix);
+
+    if (!parsed) return;
+
+    let { commandName, args } = parsed;
+    const musicPrefixShortcut = commandName.toLowerCase();
+    const MUSIC_PREFIX_SHORTCUTS = new Set(['leave', 'pause', 'resume', 'skip', 'stop', 'volume']);
+    if (MUSIC_PREFIX_SHORTCUTS.has(musicPrefixShortcut)) {
+      commandName = 'music';
+      args = [musicPrefixShortcut, ...args];
+    }
+
+    const resolvedCommandName = resolveCommandAlias(commandName);
+    const command = client.commands.get(resolvedCommandName);
+
+    if (!command) return;
+
+    if (isMaintenanceMode() && !isBotOwner(message.author.id)) {
+      await message.channel.send({
+        embeds: [createEmbed({
+          title: 'Maintenance Mode',
+          description: getBotMessage('maintenanceMode'),
+          color: 'warning',
+        })],
+      }).catch(() => {});
+      return;
+    }
+
+    if (!isCommandCategoryEnabled(command.category)) {
+      await message.channel.send({
+        embeds: [createEmbed({
+          title: 'Feature Disabled',
+          description: getBotMessage('commandDisabled'),
+          color: 'error',
+        })],
+      }).catch(() => {});
+      return;
+    }
+
+    const restriction = getPrefixRestriction(command, args, resolveSubcommandAlias);
+    if (!supportsPrefixExecution(command) || restriction.blocked) {
+      if (restriction.blocked && restriction.reason) {
+        const embed = createEmbed({
+          title: 'Slash Command Only',
+          description: `${restriction.reason}\nUse \`/${resolvedCommandName}\` instead.`,
+          color: 'info',
+        });
+        await message.channel.send({ embeds: [embed] }).catch(() => {});
+      }
+      return;
+    }
+
+    if (!(await isCommandEnabled(client, message.guild.id, resolvePrefixAccessKey(command.data, args), command.category))) {
+      const embed = createEmbed({
+        title: 'Command Disabled',
+        description: 'This command has been disabled for this server.',
+        color: 'error',
+      });
+      await message.channel.send({ embeds: [embed] }).catch(() => {});
+      return;
+    }
+
+    const mockInteractionForProtection = {
+      guildId: message.guild.id,
+      user: message.author,
+    };
+    const abuseProtection = await enforceAbuseProtection(
+      mockInteractionForProtection,
+      command,
+      resolvedCommandName,
+    );
+    if (!abuseProtection.allowed) {
+      const formattedCooldown = formatCooldownDuration(abuseProtection.remainingMs);
+      const embed = createEmbed({
+        title: 'Command Cooldown',
+        description: `This command is on cooldown. Please wait ${formattedCooldown} before trying again.`,
+        color: 'error',
+      });
+      await message.channel.send({ embeds: [embed] }).catch(() => {});
+      return;
+    }
+
+    await executePrefixCommand(command, message, args, client, prefix, guildConfig);
+  } catch (error) {
+    logger.error('Error handling prefix command:', error);
+  }
+}
