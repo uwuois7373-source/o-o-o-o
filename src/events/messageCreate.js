@@ -1,11 +1,4 @@
-import {
-  Events,
-  EmbedBuilder,
-  AttachmentBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-} from 'discord.js';
+import { Events, EmbedBuilder, AttachmentBuilder } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { parsePrefixCommand } from '../utils/prefixParser.js';
 import { supportsPrefixExecution, executePrefixCommand, resolvePrefixAccessKey } from '../utils/messageAdapter.js';
@@ -19,34 +12,28 @@ import { isCommandEnabled } from '../services/commandAccessService.js';
 import { buildVoteRow } from '../utils/suggestionVotes.js';
 
 // ==========================================
-// إعدادات نظام الاقتراحات والعروض
+// إعدادات نظام الاقتراحات
 // ==========================================
 const SUGGESTION_CHANNEL_ID = '1437792846907183165';
 
-// روم العروض
-const OFFERS_CHANNEL_ID = '1435618260581355603';
+// ==========================================
+// إعدادات نظام العروض (بسيط: خط تحت كل منتج)
+// ==========================================
 
-// رول منشن العروض فقط (بدون @everyone)
-const OFFER_ROLE_ID = '1436475409267949678';
+// رومات العروض (أي روم تضيف ايديه هنا يحط البوت تحت كل رسالة فيه خط)
+const OFFERS_CHANNEL_IDS = new Set([
+  '1435618260581355603',
+  '1525244109470695555',
+  '1525308016730312714',
+  '1525243825121923383',
+  '1525243892264472729',
+  '1509592290300137683',
+  '1524895972763766845',
+]);
 
-// خط فاصل العروض (GIF)
+// الخط الفاصل (GIF)
 const DIVIDER_LINE_GIF =
   'https://cdn.discordapp.com/attachments/1391737614926614588/1555914383253708850/standard-1.gif?backend=b2&ex=6ac2ea70&is=6ac198f0&hm=15533f388cc6ffddc683615e6f416376bd0bd16b83a7ec36e905c0037bc320d7&';
-
-// ألوان عشوائية لإيمبد العروض
-const OFFER_RANDOM_COLORS = [
-  0xff0000,
-  0xffaa00,
-  0x00d166,
-  0x3498db,
-  0x9b59b6,
-  0xe91e63,
-  0xf1c40f,
-];
-
-function getRandomOfferColor() {
-  return OFFER_RANDOM_COLORS[Math.floor(Math.random() * OFFER_RANDOM_COLORS.length)];
-}
 
 // إيموجي يظهر في بداية نص الاقتراح
 const START_EMOJI_FULL = '<:moderator:1519524179396005908>';
@@ -67,8 +54,8 @@ export default {
         return; // ما نكمل للردود التلقائية أو الأوامر داخل روم الاقتراحات
       }
 
-      // 0.5 نظام العروض
-      if (message.channel.id === OFFERS_CHANNEL_ID) {
+      // 0.5 نظام العروض: أي شخص يحط منتج، البوت يحط تحته خط
+      if (OFFERS_CHANNEL_IDS.has(message.channel.id)) {
         await handleOffer(message);
         return;
       }
@@ -85,54 +72,14 @@ export default {
 };
 
 // ==========================================
-// دالة العروض
+// دالة العروض: الرسالة تبقى كما هي، والبوت يحط تحتها خط
 // ==========================================
 export async function handleOffer(message) {
   try {
-    const offerText = message.content?.trim() || '—';
-    const randomColor = getRandomOfferColor();
+    // رسالة فاضية تماماً (بدون نص ولا مرفقات) نتجاهلها
+    if (!message.content?.trim() && message.attachments.size === 0) return;
 
-    const embed = new EmbedBuilder()
-      .setColor(randomColor)
-      .setDescription(`<@&${OFFER_ROLE_ID}>\n___\n${offerText}\n___`);
-
-    const orderUrl =
-      process.env.OFFER_ORDER_URL || `https://discord.com/channels/${message.guild.id}`;
-
-    const orderRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setLabel('Order Now')
-        .setStyle(ButtonStyle.Link)
-        .setURL(orderUrl),
-    );
-
-    const actionRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`offer_info:${message.author.id}`)
-        .setLabel('Offer Information')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId(`offer_delete:${message.author.id}`)
-        .setLabel('Delete Offer')
-        .setStyle(ButtonStyle.Danger),
-    );
-
-    await message.channel.send({
-      content: null,
-      embeds: [embed],
-      components: [orderRow, actionRow],
-      allowedMentions: {
-        roles: [OFFER_ROLE_ID],
-        users: [],
-        parse: [],
-      },
-    });
-
-    if (DIVIDER_LINE_GIF) {
-      await message.channel.send({ content: DIVIDER_LINE_GIF }).catch(() => {});
-    }
-
-    await message.delete().catch(() => {});
+    await message.channel.send({ content: DIVIDER_LINE_GIF });
   } catch (error) {
     logger.error('Error in handleOffer:', error);
   }
